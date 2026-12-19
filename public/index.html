@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RepoReady — Grounded README Generator</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">R</span>
+        <h1>RepoReady</h1>
+      </div>
+      <p class="pitch">Paste a public GitHub repository URL and get a ready-to-use README.md grounded strictly in its actual files.</p>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1" class="container">
+    <section class="card input-card" aria-labelledby="form-heading">
+      <h2 id="form-heading" class="visually-hidden">Generate README from GitHub URL</h2>
+      <form id="repo-form" novalidate>
+        <div class="field-group">
+          <label for="repo-url">GitHub repository URL</label>
+          <p id="repo-hint" class="field-hint">Public repositories on github.com only. Missing details are marked "Not detected".</p>
+          <div class="input-row">
+            <input
+              id="repo-url"
+              name="repo"
+              type="url"
+              inputmode="url"
+              autocomplete="url"
+              placeholder="https://github.com/owner/repository"
+              aria-describedby="repo-hint"
+              required
+            >
+            <button id="submit-btn" type="submit" class="btn-primary">
+              <span class="btn-label">Generate README</span>
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <div class="examples" aria-label="Example repositories">
+        <span class="examples-label">Try an example:</span>
+        <div class="example-list">
+          <button type="button" class="example-chip" data-repo="https://github.com/honojs/starter">honojs/starter</button>
+          <button type="button" class="example-chip" data-repo="https://github.com/pallets/flask">pallets/flask</button>
+          <button type="button" class="example-chip" data-repo="https://github.com/expressjs/express">expressjs/express</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="loading-state" class="status-box loading-box" hidden>
+      <span class="spinner" aria-hidden="true"></span>
+      <span>Inspecting repository files and generating README…</span>
+    </div>
+
+    <div id="error-box" class="status-box error-box" role="alert" hidden>
+      <span class="status-icon" aria-hidden="true">!</span>
+      <span id="error-message"></span>
+    </div>
+
+    <div id="notice-box" class="status-box notice-box" hidden>
+      <span class="status-icon" aria-hidden="true">i</span>
+      <span id="notice-message"></span>
+    </div>
+
+    <section id="result-section" class="card result-card" aria-labelledby="result-heading" hidden>
+      <div class="result-toolbar">
+        <div class="result-meta">
+          <h2 id="result-heading">Generated README.md</h2>
+          <span id="cached-badge" class="badge badge-cached" hidden>Cached</span>
+        </div>
+
+        <div class="result-actions">
+          <button id="copy-btn" type="button" class="btn-secondary">Copy</button>
+          <button id="download-btn" type="button" class="btn-secondary">Download README.md</button>
+        </div>
+      </div>
+
+      <div id="missing-summary" class="missing-bar" hidden></div>
+
+      <div class="tablist" role="tablist" aria-label="README output view">
+        <button
+          id="tab-preview"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          aria-controls="panel-preview"
+          tabindex="0"
+          class="tab-btn"
+        >Preview</button>
+        <button
+          id="tab-markdown"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-markdown"
+          tabindex="-1"
+          class="tab-btn"
+        >Markdown</button>
+      </div>
+
+      <div
+        id="panel-preview"
+        role="tabpanel"
+        aria-labelledby="tab-preview"
+        class="tab-panel markdown-body"
+      ></div>
+
+      <div
+        id="panel-markdown"
+        role="tabpanel"
+        aria-labelledby="tab-markdown"
+        class="tab-panel"
+        hidden
+      >
+        <pre class="raw-markdown"><code id="raw-markdown-code"></code></pre>
+      </div>
+    </section>
+
+    <div id="polite-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>Powered by Cloudflare Workers, Workers AI, and KV. Output uses only detected repository files.</p>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js" crossorigin="anonymous"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
