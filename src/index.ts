@@ -3,6 +3,7 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { generateReadme } from './ai.ts'
 import { extractFacts, type ExtractedFacts } from './extract.ts'
 import { fetchRepoSnapshot, parseRepoUrl, RepoError } from './github.ts'
+import { checkIpRateLimit, getClientIp } from './ratelimit.ts'
 
 const MAX_BODY_BYTES = 1024
 const CACHE_TTL_SECONDS = 60 * 60 * 24 * 7 // 7 days
@@ -71,6 +72,16 @@ app.post('/api/readme', async (c) => {
   }
 
   const repoInput = (parsedBody as { repo: string }).repo
+
+  const ip = getClientIp(c.req.raw.headers)
+  const limit = await checkIpRateLimit(c.env.CACHE, ip)
+  if (!limit.allowed) {
+    c.header('Retry-After', String(limit.retryAfterSeconds))
+    return c.json(
+      { error: 'Rate limit exceeded (10 requests per minute). Please wait a moment and try again.' },
+      429,
+    )
+  }
 
   try {
     const { owner, repo } = parseRepoUrl(repoInput)

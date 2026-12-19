@@ -184,8 +184,17 @@ function buildGitHubHeaders(accept: string, githubToken?: string): HeadersInit {
 function checkGitHubErrorStatus(res: Response, context: string): never {
   const remaining = res.headers.get('x-ratelimit-remaining')
   if (res.status === 429 || (res.status === 403 && remaining === '0')) {
+    const resetHeader = res.headers.get('x-ratelimit-reset')
+    let waitNote = ''
+    if (resetHeader) {
+      const resetMs = Number(resetHeader) * 1000
+      const mins = Math.max(1, Math.ceil((resetMs - Date.now()) / 60_000))
+      if (Number.isFinite(mins)) {
+        waitNote = ` Reset in about ${mins} minute${mins === 1 ? '' : 's'}.`
+      }
+    }
     throw new RepoError(
-      'GitHub API rate limit exceeded. Please wait a bit or configure GITHUB_TOKEN.',
+      `GitHub API rate limit exceeded.${waitNote} Configure GITHUB_TOKEN for higher limits.`,
       429,
     )
   }
