@@ -42,8 +42,65 @@ export function stripMarkdownFences(raw: string): string {
 }
 
 const README_PATH_REGEX = /^readme(\.(md|markdown|txt|rst))?$/i
+const MANIFEST_NAMES = new Set([
+  'package.json',
+  'requirements.txt',
+  'pyproject.toml',
+  'pom.xml',
+  'go.mod',
+  'cargo.toml',
+])
 const USAGE_HEADING_ATX = /^(#{1,6})[ \t]+(?:[^\r\n]{0,24}\b)?(?:quick[ \t]*start|usage|examples?|getting[ \t]*started)\b[^\r\n]*$/im
 const USAGE_HEADING_SETEXT = /^(?:[^\r\n]{0,24}\b)?(?:quick[ \t]*start|usage|examples?|getting[ \t]*started)\b[^\r\n]*\r?\n([=-]{2,})[ \t]*$/im
+
+function hasManifest(snapshot: RepoSnapshot): boolean {
+  const allPaths = [...Object.keys(snapshot.files), ...snapshot.paths]
+  return allPaths.some((p) => {
+    const base = p.split('/').pop()?.toLowerCase() ?? ''
+    return MANIFEST_NAMES.has(base)
+  })
+}
+
+function hasMeaningfulReadme(snapshot: RepoSnapshot): boolean {
+  if (!snapshot.hasReadme) return false
+  const entry = Object.entries(snapshot.files).find(([path]) => README_PATH_REGEX.test(path))
+  if (!entry) return false
+  const body = entry[1].replace(/^#[^\r\n]*$/gm, '').trim()
+  return body.length >= 40
+}
+
+export function validateReadme(text: string): boolean {
+  const forbiddenPhrases = [
+    'ExtractedFacts',
+    'existing README reference',
+    'ONLY if',
+    'otherwise omit',
+    '(bullet list',
+    '(concise',
+    '(summary based',
+    '(based on',
+  ]
+
+  for (const phrase of forbiddenPhrases) {
+    const haystack = phrase === 'ONLY if' || phrase === 'ExtractedFacts' ? text : text.toLowerCase()
+    const needle = phrase === 'ONLY if' || phrase === 'ExtractedFacts' ? phrase : phrase.toLowerCase()
+    if (haystack.includes(needle)) {
+      return false
+    }
+  }
+
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim()
+    if (/^\([^)]+\)$/.test(trimmed)) {
+      const inner = trimmed.slice(1, -1).trim()
+      if (inner.split(/\s+/).filter(Boolean).length >= 6) {
+        return false
+      }
+    }
+  }
+
+  return true
+}
 
 function stripEmptyCodeBlocks(markdown: string): string {
   return markdown
@@ -278,7 +335,7 @@ function finalizeReadme(markdown: string, snapshot: RepoSnapshot, facts: Extract
 
 export function buildFallbackReadme(snapshot: RepoSnapshot, facts: ExtractedFacts): string {
   const title = facts.name ?? snapshot.repo
-  const description = facts.description ?? ''
+  const description = facts.description ?? 'No description was found in this repository.'
   const techStack = facts.stack
     ? facts.stack.map((s) => `- ${s}`).join('\n')
     : facts.primaryLanguage
@@ -289,8 +346,7 @@ export function buildFallbackReadme(snapshot: RepoSnapshot, facts: ExtractedFact
     ? facts.topLevelDirs.map((dir) => `- \`${dir}/\``).join('\n')
     : null
 
-  const parts: string[] = [`# ${title}`]
-  if (description) parts.push('', description)
+  const parts: string[] = [`# ${title}`, '', description]
 
   const usageBlock = extractUsageCodeBlock(snapshot)
   if (usageBlock) {
@@ -335,6 +391,14 @@ export async function generateReadme(
   snapshot: RepoSnapshot,
   facts: ExtractedFacts,
 ): Promise<ReadmeGenerationResult> {
+  if (!hasMeaningfulReadme(snapshot) && !hasManifest(snapshot)) {
+    return {
+      readme: buildFallbackReadme(snapshot, facts),
+      fallback: true,
+      notice: 'Very little information was found in this repo, so this README is built only from what was detected.',
+    }
+  }
+
   if (!ai) {
     return {
       readme: buildFallbackReadme(snapshot, facts),
@@ -367,6 +431,14 @@ export async function generateReadme(
         readme: buildFallbackReadme(snapshot, facts),
         fallback: true,
         notice: 'AI was unavailable (empty response); showing a deterministic README built from extracted repository facts.',
+      }
+    }
+
+    if (!validateReadme(cleaned)) {
+      return {
+        readme: buildFallbackReadme(snapshot, facts),
+        fallback: true,
+        notice: 'Generated output did not pass quality checks, so this README is built only from what was detected.',
       }
     }
 

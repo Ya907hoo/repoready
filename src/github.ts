@@ -199,6 +199,9 @@ function checkGitHubErrorStatus(res: Response, context: string): never {
     )
   }
   if (res.status === 404) {
+    if (context === 'fetching repository file tree') {
+      throw new RepoError('Repository is empty or has no commits yet.', 400)
+    }
     throw new RepoError('Repository not found or is private.', 404)
   }
   if (res.status === 403) {
