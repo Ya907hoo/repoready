@@ -279,6 +279,10 @@ function selectKeyPaths(blobPaths: string[]): string[] {
     add(candidate)
   }
 
+  // Include root README if present so the prompt can reference description and features
+  const existingReadme = blobPaths.find((p) => /^readme(\.(md|markdown|txt|rst))?$/i.test(p))
+  if (existingReadme) add(existingReadme)
+
   // Pick nested env example if none at root
   if (!selected.some((p) => /\.env\.(example|sample|template)$/i.test(p))) {
     const nestedEnv = blobPaths.find((p) => /(^|\/)\.env\.(example|sample|template)$/i.test(p))
