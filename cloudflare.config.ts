@@ -10,7 +10,7 @@ export default defineConfig({
       runWorkerFirst: ['/api/*'],
     },
     env: {
-      AI: bindings.ai(),
+      AI: bindings.ai({ dev: { remote: true } }),
       CACHE: bindings.kv({ id: 'b38edaa7c6cc49c5bae40ba3665f7fc4' }),
       GITHUB_TOKEN: bindings.secret(),
     },

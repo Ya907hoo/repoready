@@ -1,7 +1,7 @@
 import type { ExtractedFacts } from './extract.ts'
 import type { RepoSnapshot } from './github.ts'
 
-export const MODEL = '@cf/meta/llama-3.1-8b-instruct-fp8-fast'
+export const MODEL = '@cf/meta/llama-3.1-8b-instruct-fast'
 
 export const SYSTEM_PROMPT = `You are a technical documentation writer generating a README.md for a GitHub repository.
 
