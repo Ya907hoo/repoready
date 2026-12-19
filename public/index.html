@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -7,15 +7,40 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+  <div class="bg-orb bg-orb-1" aria-hidden="true"></div>
+  <div class="bg-orb bg-orb-2" aria-hidden="true"></div>
+
   <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
 
   <header class="site-header">
     <div class="container">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true">R</span>
-        <h1>RepoReady</h1>
+      <div class="header-top">
+        <div class="brand-row">
+          <div class="brand">
+            <span class="brand-mark" aria-hidden="true">R</span>
+            <h1>RepoReady</h1>
+          </div>
+          <span class="hero-tag"><span class="pulse-dot" aria-hidden="true"></span> Public Repos · Grounded in Source</span>
+        </div>
+
+        <button
+          id="theme-toggle"
+          type="button"
+          class="theme-toggle"
+          aria-label="Switch to light theme"
+          title="Toggle dark/light theme"
+        >
+          <span class="theme-icon" aria-hidden="true">☀️</span>
+          <span class="theme-label">Light</span>
+        </button>
       </div>
-      <p class="pitch">Paste a public GitHub repository URL and get a ready-to-use README.md grounded strictly in its actual files.</p>
+
+      <p class="pitch">Paste a public GitHub repository URL and get a ready-to-use <code>README.md</code> grounded strictly in its actual files.</p>
+      <div class="feature-strip" aria-hidden="true">
+        <span class="feature-pill">Zero hallucinations</span>
+        <span class="feature-pill">Edge-cached via KV</span>
+        <span class="feature-pill">Sanitized GFM preview</span>
+      </div>
     </div>
   </header>
 
@@ -24,19 +49,25 @@
       <h2 id="form-heading" class="visually-hidden">Generate README from GitHub URL</h2>
       <form id="repo-form" novalidate>
         <div class="field-group">
-          <label for="repo-url">GitHub repository URL</label>
+          <div class="label-row">
+            <label for="repo-url">GitHub repository URL</label>
+            <span class="kbd-hint" aria-hidden="true">github.com/owner/repo</span>
+          </div>
           <p id="repo-hint" class="field-hint">Public repositories on github.com only. Missing details are marked "Not detected".</p>
           <div class="input-row">
-            <input
-              id="repo-url"
-              name="repo"
-              type="url"
-              inputmode="url"
-              autocomplete="url"
-              placeholder="https://github.com/owner/repository"
-              aria-describedby="repo-hint"
-              required
-            >
+            <div class="input-shell">
+              <span class="input-prefix" aria-hidden="true">&gt;_</span>
+              <input
+                id="repo-url"
+                name="repo"
+                type="url"
+                inputmode="url"
+                autocomplete="url"
+                placeholder="https://github.com/owner/repository"
+                aria-describedby="repo-hint"
+                required
+              >
+            </div>
             <button id="submit-btn" type="submit" class="btn-primary">
               <span class="btn-label">Generate README</span>
             </button>
@@ -50,6 +81,35 @@
           <button type="button" class="example-chip" data-repo="https://github.com/honojs/starter">honojs/starter</button>
           <button type="button" class="example-chip" data-repo="https://github.com/pallets/flask">pallets/flask</button>
           <button type="button" class="example-chip" data-repo="https://github.com/expressjs/express">expressjs/express</button>
+        </div>
+      </div>
+
+      <div id="recent-bar" class="recent-bar" hidden>
+        <span class="examples-label">Recent:</span>
+        <div id="recent-list" class="example-list"></div>
+      </div>
+    </section>
+
+    <section class="steps-grid" aria-label="How RepoReady works">
+      <div class="step-card">
+        <span class="step-num">01</span>
+        <div>
+          <h3>Fetch Repo Tree</h3>
+          <p>Reads public repository structure directly from GitHub.</p>
+        </div>
+      </div>
+      <div class="step-card">
+        <span class="step-num">02</span>
+        <div>
+          <h3>Inspect Real Files</h3>
+          <p>Extracts setup, scripts, tests, and config without guessing.</p>
+        </div>
+      </div>
+      <div class="step-card">
+        <span class="step-num">03</span>
+        <div>
+          <h3>Generate &amp; Cache</h3>
+          <p>Outputs sanitized Markdown and caches it on Cloudflare KV.</p>
         </div>
       </div>
     </section>
@@ -70,13 +130,24 @@
     </div>
 
     <section id="result-section" class="card result-card" aria-labelledby="result-heading" hidden>
+      <div class="window-chrome" aria-hidden="true">
+        <div class="window-dots">
+          <span class="dot dot-red"></span>
+          <span class="dot dot-yellow"></span>
+          <span class="dot dot-green"></span>
+        </div>
+        <span class="window-title">repoready — README.md</span>
+      </div>
+
       <div class="result-toolbar">
         <div class="result-meta">
           <h2 id="result-heading">Generated README.md</h2>
           <span id="cached-badge" class="badge badge-cached" hidden>Cached</span>
+          <span id="doc-stats" class="doc-stats" hidden></span>
         </div>
 
         <div class="result-actions">
+          <button id="share-btn" type="button" class="btn-secondary">Share link</button>
           <button id="copy-btn" type="button" class="btn-secondary">Copy</button>
           <button id="download-btn" type="button" class="btn-secondary">Download README.md</button>
         </div>

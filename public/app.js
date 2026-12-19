@@ -9,6 +9,7 @@ const noticeMessage = document.getElementById('notice-message')
 const resultSection = document.getElementById('result-section')
 const cachedBadge = document.getElementById('cached-badge')
 const missingSummary = document.getElementById('missing-summary')
+const shareBtn = document.getElementById('share-btn')
 const copyBtn = document.getElementById('copy-btn')
 const downloadBtn = document.getElementById('download-btn')
 const tabPreview = document.getElementById('tab-preview')
@@ -18,9 +19,17 @@ const panelMarkdown = document.getElementById('panel-markdown')
 const rawMarkdownCode = document.getElementById('raw-markdown-code')
 const politeAnnouncer = document.getElementById('polite-announcer')
 const exampleChips = document.querySelectorAll('.example-chip')
+const themeToggle = document.getElementById('theme-toggle')
+const docStats = document.getElementById('doc-stats')
+const recentBar = document.getElementById('recent-bar')
+const recentList = document.getElementById('recent-list')
 
 let currentMarkdown = ''
+let currentRepoUrl = ''
 let copyTimer = null
+let shareTimer = null
+
+const RECENT_KEY = 'repoready-recent'
 
 if (window.DOMPurify) {
   window.DOMPurify.addHook('afterSanitizeAttributes', (node) => {
@@ -55,7 +64,7 @@ function setLoading(isLoading) {
   loadingBox.hidden = !isLoading
   submitBtn.disabled = isLoading
   repoInput.disabled = isLoading
-  for (const chip of exampleChips) {
+  for (const chip of document.querySelectorAll('.example-chip')) {
     chip.disabled = isLoading
   }
 }
@@ -101,6 +110,72 @@ function renderMissingPills(missing) {
     missingSummary.appendChild(pill)
   }
   missingSummary.hidden = false
+}
+
+function updateDocStats(markdown) {
+  if (!docStats || !markdown) {
+    if (docStats) docStats.hidden = true
+    return
+  }
+  const words = markdown.trim().split(/\s+/).filter(Boolean).length
+  const lines = markdown.split(/\r?\n/).length
+  const mins = Math.max(1, Math.round(words / 200))
+  docStats.textContent = `${words} words · ${lines} lines · ~${mins} min read`
+  docStats.hidden = false
+}
+
+function formatRepoLabel(url) {
+  try {
+    const parts = new URL(url).pathname.split('/').filter(Boolean)
+    if (parts.length >= 2) return `${parts[0]}/${parts[1]}`
+  } catch {
+    // Fallback below
+  }
+  return url.replace(/^https?:\/\/github\.com\//i, '')
+}
+
+function getRecentRepos() {
+  try {
+    const raw = localStorage.getItem(RECENT_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+function saveRecentRepo(repoUrl) {
+  const existing = getRecentRepos().filter((item) => item !== repoUrl)
+  const updated = [repoUrl, ...existing].slice(0, 5)
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(updated))
+  } catch {
+    // Ignore storage quota errors
+  }
+  renderRecentRepos()
+}
+
+function renderRecentRepos() {
+  if (!recentBar || !recentList) return
+  const repos = getRecentRepos()
+  recentList.replaceChildren()
+  if (repos.length === 0) {
+    recentBar.hidden = true
+    return
+  }
+  for (const url of repos) {
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.className = 'example-chip'
+    btn.setAttribute('data-repo', url)
+    btn.textContent = formatRepoLabel(url)
+    btn.addEventListener('click', () => {
+      repoInput.value = url
+      generateForRepo(url)
+    })
+    recentList.appendChild(btn)
+  }
+  recentBar.hidden = false
 }
 
 function selectTab(activeTab) {
@@ -173,8 +248,15 @@ async function generateForRepo(repoUrl) {
     }
 
     currentMarkdown = data.readme
+    currentRepoUrl = trimmed
+    const nextUrl = new URL(window.location.href)
+    nextUrl.searchParams.set('repo', trimmed)
+    window.history.replaceState({}, '', nextUrl)
+
     rawMarkdownCode.textContent = currentMarkdown
     renderMarkdownPreview(currentMarkdown)
+    updateDocStats(currentMarkdown)
+    saveRecentRepo(trimmed)
     cachedBadge.hidden = !data.cached
     renderMissingPills(data.missing)
     if (typeof data.notice === 'string' && data.notice) {
@@ -201,6 +283,25 @@ for (const chip of exampleChips) {
     const repo = chip.getAttribute('data-repo') || ''
     repoInput.value = repo
     generateForRepo(repo)
+  })
+}
+
+if (shareBtn) {
+  shareBtn.addEventListener('click', async () => {
+    if (!currentRepoUrl) return
+    const shareUrl = new URL(window.location.href)
+    shareUrl.searchParams.set('repo', currentRepoUrl)
+    try {
+      await navigator.clipboard.writeText(shareUrl.toString())
+      shareBtn.textContent = 'Link copied!'
+      politeAnnouncer.textContent = 'Shareable repository link copied to clipboard.'
+      if (shareTimer) clearTimeout(shareTimer)
+      shareTimer = setTimeout(() => {
+        shareBtn.textContent = 'Share link'
+      }, 1800)
+    } catch {
+      setStatusError('Could not copy share link. You can copy the URL from the address bar.')
+    }
   })
 }
 
@@ -231,3 +332,36 @@ downloadBtn.addEventListener('click', () => {
   link.remove()
   URL.revokeObjectURL(url)
 })
+
+/* Dark / Light Theme Toggle */
+function applyTheme(theme) {
+  const isLight = theme === 'light'
+  document.documentElement.setAttribute('data-theme', isLight ? 'light' : 'dark')
+  if (themeToggle) {
+    const icon = themeToggle.querySelector('.theme-icon')
+    const label = themeToggle.querySelector('.theme-label')
+    if (icon) icon.textContent = isLight ? '🌙' : '☀️'
+    if (label) label.textContent = isLight ? 'Dark' : 'Light'
+    themeToggle.setAttribute('aria-label', isLight ? 'Switch to dark theme' : 'Switch to light theme')
+  }
+}
+
+const savedTheme = localStorage.getItem('repoready-theme')
+applyTheme(savedTheme === 'light' ? 'light' : 'dark')
+renderRecentRepos()
+
+if (themeToggle) {
+  themeToggle.addEventListener('click', () => {
+    const current = document.documentElement.getAttribute('data-theme')
+    const next = current === 'light' ? 'dark' : 'light'
+    applyTheme(next)
+    localStorage.setItem('repoready-theme', next)
+  })
+}
+
+/* Auto-load if page is opened with ?repo=... */
+const initialRepo = new URLSearchParams(window.location.search).get('repo')
+if (initialRepo) {
+  repoInput.value = initialRepo
+  generateForRepo(initialRepo)
+}
