@@ -1,8 +1,9 @@
 import { Hono } from 'hono'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
-import { generateReadme, MODEL } from './ai.ts'
+import { generateReadme } from './ai.ts'
 import { extractFacts, type ExtractedFacts } from './extract.ts'
 import { fetchRepoSnapshot, parseRepoUrl, RepoError } from './github.ts'
+import { PROMPT_VERSION } from './prompt.ts'
 import { checkIpRateLimit, getClientIp } from './ratelimit.ts'
 
 const MAX_BODY_BYTES = 1024
@@ -34,18 +35,6 @@ app.get('/api/snapshot', async (c) => {
       return c.json({ error: err.message }, err.status as ContentfulStatusCode)
     }
     return c.json({ error: 'Failed to inspect repository.' }, 500)
-  }
-})
-
-app.get('/api/ai-test', async (c) => {
-  try {
-    const result = await c.env.AI.run(MODEL, {
-      messages: [{ role: 'user', content: 'Say hello in 5 words' }],
-    })
-    return c.json(result)
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
-    return c.json({ error: message }, 500)
   }
 })
 
@@ -98,7 +87,7 @@ app.post('/api/readme', async (c) => {
   try {
     const { owner, repo } = parseRepoUrl(repoInput)
     const snapshot = await fetchRepoSnapshot(owner, repo, c.env.GITHUB_TOKEN)
-    const cacheKey = `readme:${owner}/${repo}:${snapshot.treeSha}`
+    const cacheKey = `readme:${PROMPT_VERSION}:${owner}/${repo}:${snapshot.treeSha}`
 
     if (c.env.CACHE) {
       try {

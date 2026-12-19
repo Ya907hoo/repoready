@@ -41,10 +41,61 @@ export function stripMarkdownFences(raw: string): string {
   return text
 }
 
+const README_PATH_REGEX = /^readme(\.(md|markdown|txt|rst))?$/i
+const USAGE_HEADING_ATX = /^(#{1,6})[ \t]+(?:[^\r\n]{0,24}\b)?(?:quick[ \t]*start|usage|examples?|getting[ \t]*started)\b[^\r\n]*$/im
+const USAGE_HEADING_SETEXT = /^(?:[^\r\n]{0,24}\b)?(?:quick[ \t]*start|usage|examples?|getting[ \t]*started)\b[^\r\n]*\r?\n([=-]{2,})[ \t]*$/im
+
 function stripEmptyCodeBlocks(markdown: string): string {
   return markdown
     .replace(/^[ \t]*#\s*Hint:?[^\r\n]*\r?\n?/gim, '')
     .replace(/^```[^\r\n]*\r?\n[ \t\r\n]*```[ \t]*$/gm, '')
+}
+
+function stripAllFencedCodeBlocks(markdown: string): string {
+  return markdown.replace(/^(```|~~~)[^\r\n]*\r?\n[\s\S]*?\r?\n\1[ \t]*$/gm, '')
+}
+
+export function extractUsageCodeBlock(snapshot: RepoSnapshot): string | null {
+  const entry = Object.entries(snapshot.files).find(([path]) => README_PATH_REGEX.test(path))
+  if (!entry) return null
+
+  const content = entry[1]
+  const atxMatch = USAGE_HEADING_ATX.exec(content)
+  const setextMatch = USAGE_HEADING_SETEXT.exec(content)
+
+  let startIdx = -1
+  let headingLevel = 2
+
+  if (atxMatch && (!setextMatch || atxMatch.index <= setextMatch.index)) {
+    startIdx = atxMatch.index + atxMatch[0].length
+    headingLevel = atxMatch[1].length
+  } else if (setextMatch) {
+    startIdx = setextMatch.index + setextMatch[0].length
+    headingLevel = setextMatch[1].startsWith('=') ? 1 : 2
+  }
+
+  if (startIdx === -1) return null
+
+  const afterHeading = content.slice(startIdx)
+  // Bound search to the end of this section (next ATX heading of same/higher level or setext heading)
+  const nextAtxRegex = new RegExp(`^#{1,${headingLevel}}[ \\t]+\\S`, 'm')
+  const nextSetextRegex = /^[^\r\n]+\r?\n[=-]{2,}[ \t]*$/m
+  const nextAtx = nextAtxRegex.exec(afterHeading)
+  const nextSetext = nextSetextRegex.exec(afterHeading)
+
+  let endIdx = afterHeading.length
+  if (nextAtx) endIdx = Math.min(endIdx, nextAtx.index)
+  if (nextSetext) endIdx = Math.min(endIdx, nextSetext.index)
+
+  const sectionSlice = afterHeading.slice(0, endIdx)
+  const fenceMatch = sectionSlice.match(/^[ \t]*(```|~~~)([a-zA-Z0-9_+-]*)[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*\1[ \t]*$/m)
+  if (!fenceMatch) return null
+
+  const lang = fenceMatch[2]?.trim() ?? ''
+  const code = fenceMatch[3]
+  if (!code.trim()) return null
+
+  return `\`\`\`${lang}\n${code}\n\`\`\``
 }
 
 function renderPrerequisites(facts: ExtractedFacts): string | null {
@@ -101,37 +152,6 @@ function renderRunningLocally(facts: ExtractedFacts): string | null {
   return lines.length > 0 ? lines.join('\n\n') : null
 }
 
-function renderQuickStart(facts: ExtractedFacts): string | null {
-  const runCmd = facts.devCommand ?? facts.startCommand
-  const runnableHint = facts.runHints?.find(
-    (h) => !h.startsWith('CLI entrypoint:') && !h.startsWith('Docker '),
-  )
-  const infoHint = facts.runHints?.find(
-    (h) => h.startsWith('CLI entrypoint:') || h.startsWith('Docker '),
-  )
-
-  if (!runCmd && !runnableHint && !infoHint && !facts.entryPoint) {
-    return null
-  }
-
-  const parts: string[] = []
-  const cmds: string[] = []
-  if (facts.installCommand) cmds.push(facts.installCommand)
-  if (runCmd) cmds.push(runCmd)
-  else if (runnableHint) cmds.push(runnableHint)
-
-  if (cmds.length > 0) {
-    parts.push(['```bash', cmds.join('\n'), '```'].join('\n'))
-  }
-  if (infoHint) {
-    parts.push(infoHint)
-  }
-  if (facts.entryPoint) {
-    parts.push(`Entry point: \`${facts.entryPoint}\``)
-  }
-  return parts.join('\n\n')
-}
-
 function renderEnvironmentVariables(facts: ExtractedFacts): string | null {
   if (!facts.envKeys || facts.envKeys.length === 0) {
     return null
@@ -164,16 +184,6 @@ function renderTesting(facts: ExtractedFacts): string | null {
 
 function renderLicense(facts: ExtractedFacts): string | null {
   return facts.license ?? null
-}
-
-function hasUsageSupport(snapshot: RepoSnapshot, facts: ExtractedFacts): boolean {
-  return Boolean(
-    snapshot.hasReadme ||
-      facts.entryPoint ||
-      facts.devCommand ||
-      facts.startCommand ||
-      (facts.runHints && facts.runHints.length > 0),
-  )
 }
 
 function buildSectionRegex(headingPattern: string): RegExp {
@@ -230,16 +240,19 @@ function finalizeReadme(markdown: string, snapshot: RepoSnapshot, facts: Extract
     }
   }
 
-  // Only keep Usage / Quick Start when supported by existing README or entry points/run hints.
-  if (!hasUsageSupport(snapshot, facts)) {
-    out = removeSection(out, '(?:Usage|Quick\\s*Start)')
+  // Remove any model-authored Quick Start / Usage code blocks; insert verbatim README block only if extracted.
+  out = removeSection(out, 'Quick\\s*Start')
+  const usageBlock = extractUsageCodeBlock(snapshot)
+  if (usageBlock) {
+    const existingUsage = getSectionBody(out, 'Usage')
+    const cleanedProse = existingUsage ? stripAllFencedCodeBlocks(existingUsage).trim() : ''
+    const usageContent =
+      cleanedProse && !isEffectivelyEmpty(cleanedProse)
+        ? `${cleanedProse}\n\n${usageBlock}`
+        : usageBlock
+    out = upsertSection(out, 'Usage', usageContent)
   } else {
-    for (const usageHeading of ['Usage', 'Quick Start']) {
-      const body = getSectionBody(out, usageHeading)
-      if (body !== null && isEffectivelyEmpty(body)) {
-        out = removeSection(out, usageHeading.replace(/\s+/g, '\\s*'))
-      }
-    }
+    out = removeSection(out, 'Usage')
   }
 
   // Prune any empty or "Not detected" core sections and collect them for the single final line.
@@ -279,11 +292,9 @@ export function buildFallbackReadme(snapshot: RepoSnapshot, facts: ExtractedFact
   const parts: string[] = [`# ${title}`]
   if (description) parts.push('', description)
 
-  if (hasUsageSupport(snapshot, facts)) {
-    const quickStart = renderQuickStart(facts)
-    if (quickStart) {
-      parts.push('', '## Quick Start', '', quickStart)
-    }
+  const usageBlock = extractUsageCodeBlock(snapshot)
+  if (usageBlock) {
+    parts.push('', '## Usage', '', usageBlock)
   }
 
   const optionalSections: Array<[string, string | null]> = [
@@ -340,7 +351,7 @@ export async function generateReadme(
           { role: 'user', content: buildUserPrompt(snapshot, facts) },
         ],
         max_tokens: 1500,
-        temperature: 0.2,
+        temperature: 0.1,
       }),
       AI_TIMEOUT_MS,
     )
