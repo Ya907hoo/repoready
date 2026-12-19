@@ -2,7 +2,7 @@ import type { ExtractedFacts } from './extract.ts'
 import type { RepoSnapshot } from './github.ts'
 import { buildUserPrompt, MODEL, SYSTEM_PROMPT } from './prompt.ts'
 
-export { MODEL }
+export { MODEL } 
 
 const AI_TIMEOUT_MS = 25_000
 
@@ -362,6 +362,7 @@ export async function generateReadme(
       fallback: false,
     }
   } catch (err) {
+    console.error('Workers AI failed:', err)
     const isTimeout = err instanceof AiTimeoutError
     return {
       readme: buildFallbackReadme(snapshot, facts),
