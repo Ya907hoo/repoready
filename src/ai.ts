@@ -42,7 +42,9 @@ export function stripMarkdownFences(raw: string): string {
 }
 
 function stripEmptyCodeBlocks(markdown: string): string {
-  return markdown.replace(/^```[^\r\n]*\r?\n[ \t\r\n]*```[ \t]*$/gm, '')
+  return markdown
+    .replace(/^[ \t]*#\s*Hint:?[^\r\n]*\r?\n?/gim, '')
+    .replace(/^```[^\r\n]*\r?\n[ \t\r\n]*```[ \t]*$/gm, '')
 }
 
 function renderPrerequisites(facts: ExtractedFacts): string | null {
